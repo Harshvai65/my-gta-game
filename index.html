@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vice Grid — Three.js Open World</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1117;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    /* Crosshair */
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 16px;
+      height: 16px;
+      transform: translate(-50%, -50%);
+      opacity: 0.75;
+    }
+    #crosshair::before,
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      background: #ffffff;
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+    }
+    #crosshair::before {
+      top: 7px;
+      left: 0;
+      width: 16px;
+      height: 2px;
+    }
+    #crosshair::after {
+      top: 0;
+      left: 7px;
+      width: 2px;
+      height: 16px;
+    }
+
+    /* Top-Left Minimap Frame */
+    #minimap-frame {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      width: 180px;
+      height: 180px;
+      border: 3px solid rgba(255, 255, 255, 0.85);
+      border-radius: 8px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65);
+      background: rgba(10, 14, 20, 0.25);
+    }
+    #minimap-label {
+      position: absolute;
+      bottom: -20px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: rgba(255, 255, 255, 0.7);
+      text-shadow: 0 1px 3px #000;
+    }
+
+    /* Top-Right Wanted Level */
+    #wanted-panel {
+      position: absolute;
+      top: 20px;
+      right: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    #stars-row {
+      display: flex;
+      gap: 6px;
+      font-size: 28px;
+      line-height: 1;
+    }
+    .star {
+      color: rgba(255, 255, 255, 0.22);
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+      transition: color 0.15s, transform 0.15s;
+    }
+    .star.active {
+      color: #ffcc00;
+      transform: scale(1.1);
+      text-shadow: 0 0 12px rgba(255, 204, 0, 0.85), 0 2px 4px #000;
+    }
+    .star.alert {
+      animation: starPulse 0.45s infinite alternate;
+    }
+    @keyframes starPulse {
+      from { color: #ffcc00; }
+      to { color: #ff3b30; }
+    }
+    #heat-bar-bg {
+      width: 170px;
+      height: 8px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    #heat-bar-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #ff9500, #ff2d55);
+      transition: width 0.1s linear;
+    }
+
+    /* Bottom-Left Health & Ammo */
+    #vitals-panel {
+      position: absolute;
+      bottom: 24px;
+      left: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: rgba(12, 16, 22, 0.72);
+      padding: 12px 16px;
+      border-radius: 8px;
+      border-left: 4px solid #34c759;
+      backdrop-filter: blur(4px);
+    }
+    .vital-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .vital-label {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #a0aec0;
+      width: 48px;
+    }
+    #health-bar-bg {
+      width: 160px;
+      height: 12px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    #health-bar-fill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #28a745, #5cd679);
+      transition: width 0.15s ease-out, background 0.2s;
+    }
+    #health-text {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      min-width: 30px;
+      text-align: right;
+    }
+    #ammo-display {
+      font-size: 18px;
+      font-weight: 800;
+      color: #f7fafc;
+      letter-spacing: 1px;
+    }
+    #ammo-sub {
+      font-size: 12px;
+      color: #cbd5e0;
+      margin-left: 6px;
+    }
+
+    /* Context Prompt (e.g., Press E to enter car) */
+    #prompt-banner {
+      position: absolute;
+      bottom: 130px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.78);
+      color: #fff;
+      padding: 8px 18px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    #prompt-banner.visible {
+      opacity: 1;
+    }
+
+    /* Controls Legend (fades after 10s) */
+    #controls-legend {
+      position: absolute;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(12, 16, 22, 0.82);
+      color: #e2e8f0;
+      padding: 14px 18px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      font-size: 12.5px;
+      line-height: 1.65;
+      transition: opacity 1.2s ease;
+    }
+    #controls-legend.fade-out {
+      opacity: 0;
+    }
+    #controls-legend h3 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+      color: #ffcc00;
+      margin-bottom: 6px;
+    }
+    .key {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.14);
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 700;
+      color: #fff;
+      margin-right: 4px;
+    }
+
+    /* Pointer Lock Start Hint */
+    #lock-hint {
+      position: absolute;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.75);
+      color: #ffcc00;
+      padding: 7px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid rgba(255, 204, 0, 0.4);
+      transition: opacity 0.25s;
+    }
+    #lock-hint.hidden {
+      opacity: 0;
+    }
+
+    /* Damage Flash Overlay */
+    #damage-flash {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle, transparent 55%, rgba(220, 20, 30, 0.55) 100%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease-out;
+    }
+
+    /* WASTED Overlay */
+    #wasted-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      backdrop-filter: grayscale(85%) blur(2px);
+    }
+    #wasted-overlay.visible {
+      opacity: 1;
+    }
+    #wasted-text {
+      font-size: 84px;
+      font-weight: 900;
+      letter-spacing: 12px;
+      color: #e53e3e;
+      text-shadow: 0 6px 28px rgba(0, 0, 0, 0.95);
+      font-family: Impact, 'Arial Black', sans-serif;
+    }
+    #wasted-sub {
+      margin-top: 12px;
+      font-size: 16px;
+      color: #edf2f7;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="damage-flash"></div>
+
+  <div id="hud">
+    <div id="crosshair"></div>
+
+    <div id="lock-hint">Click anywhere to lock mouse &amp; look around</div>
+
+    <div id="minimap-frame">
+      <div id="minimap-label">RADAR</div>
+    </div>
+
+    <div id="wanted-panel">
+      <div id="stars-row">
+        <span class="star" data-star="1">★</span>
+        <span class="star" data-star="2">★</span>
+        <span class="star" data-star="3">★</span>
+        <span class="star" data-star="4">★</span>
+        <span class="star" data-star="5">★</span>
+      </div>
+      <div id="heat-bar-bg">
+        <div id="heat-bar-fill"></div>
+      </div>
+    </div>
+
+    <div id="prompt-banner">Press [E] to enter vehicle</div>
+
+    <div id="vitals-panel">
+      <div class="vital-row">
+        <span class="vital-label">HEALTH</span>
+        <div id="health-bar-bg">
+          <div id="health-bar-fill"></div>
+        </div>
+        <span id="health-text">100</span>
+      </div>
+      <div class="vital-row">
+        <span class="vital-label">AMMO</span>
+        <div id="ammo-display">50 <span id="ammo-sub">/ 50 [R]</span></div>
+      </div>
+    </div>
+
+    <div id="controls-legend">
+      <h3>Controls</h3>
+      <div><span class="key">W A S D</span> Move / Drive</div>
+      <div><span class="key">Mouse</span> Look / Aim &nbsp; <span class="key">Scroll</span> Zoom</div>
+      <div><span class="key">Shift</span> Sprint &nbsp; <span class="key">Space</span> Jump / Drift</div>
+      <div><span class="key">L-Click</span> Shoot &nbsp; <span class="key">R</span> Reload &nbsp; <span class="key">F</span> Punch</div>
+      <div><span class="key">E</span> Enter / Exit Vehicle</div>
+    </div>
+  </div>
+
+  <div id="wasted-overlay">
+    <div id="wasted-text">WASTED</div>
+    <div id="wasted-sub">Respawning at Hospital...</div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
